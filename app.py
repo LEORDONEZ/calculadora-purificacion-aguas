@@ -2,12 +2,16 @@ import streamlit as st
 import pandas as pd
 from PIL import Image
 
-# Importamos nuestros dos "cerebros matemáticos"
+# Importamos nuestros "cerebros matemáticos"
 from mezcla_rapida_mecanica import ejecutar_calculos_turbina 
 from evaluacion_capacidad import calcular_capacidad_inversa
 from evaluacion_desempeno import calcular_desempeno_3132
 from problema_3134 import calcular_potencia_reynolds_3134
 import floculador_turbina_vertical
+import floculador_mecanico_paletas 
+import floculador_diseno_automatico
+import ejercicio1_floculador
+
 st.set_page_config(page_title="Calculadora PROYECTO-AGUAS", layout="wide")
 
 st.title("💧 Planta de Purificación de Aguas")
@@ -18,6 +22,7 @@ opcion = st.sidebar.radio(
     "Seleccione el proceso:",
     ("1. Aireación", "2. Mezcla Rápida Mecánica", "3. Floculación")
 )
+
 if opcion == "1. Aireación (En desarrollo)":
     st.subheader("Módulo de Aireación")
     st.info("Este módulo está en construcción.")
@@ -25,11 +30,11 @@ if opcion == "1. Aireación (En desarrollo)":
 elif opcion == "2. Mezcla Rápida Mecánica":
     st.subheader("Diseño y Evaluación de Mezcladores Rápidos con Turbina")
     
-    # ¡AQUÍ CREAMOS LAS PESTAÑAS!
-    tab1, tab2, tab3, tab4 = st.tabs(["Diseño Directo", "Calculadora Inversa (Ej. 3.11)", "Evaluación de Desempeño (Prob. 3.13.2)", "Potencia y Reynolds (prob. 3.13.4)"])
+    # Crear las pestañas
+    tab1, tab2, tab3, tab4 = st.tabs(["Diseño Directo", "Calculadora Inversa (Ej. 3.11)", "Evaluación de Desempeño (Prob. 3.13.2)", "Potencia y Reynolds (Prob. 3.13.4)"])
     
     # ==========================================================
-    # PESTAÑA 1: TU CÓDIGO ANTERIOR INTACTO
+    # PESTAÑA 1: DISEÑO DIRECTO (con selección de t y G)
     # ==========================================================
     with tab1:
         st.markdown("### 📊 Tablas de Referencia para el Diseño")
@@ -37,64 +42,124 @@ elif opcion == "2. Mezcla Rápida Mecánica":
         
         with col_ref1:
             datos_k = {
-                "Tipo de Impulsor": [
-                    "Hélice, pitch cuadrado, 3 aletas", "Hélice, pitch dos, 3 aletas",
-                    "Turbina, 6 aletas planas", "Turbina, 6 aletas curvas",
-                    "Turbina ventilador, 6 aletas", "Turbina, 6 aletas punta de flecha",
-                    "Turbina paletas planas, 2 paletas", "Turbina impulsor encerrado, 6 aletas curvas",
-                    "Turbina impulsor encerrado con estator sin bafles"
-                ],
+                "Tipo de Impulsor": ["Hélice, pitch cuadrado, 3 aletas", "Hélice, pitch dos, 3 aletas", "Turbina, 6 aletas planas", "Turbina, 6 aletas curvas", "Turbina ventilador, 6 aletas", "Turbina, 6 aletas punta de flecha", "Turbina paletas planas, 2 paletas", "Turbina impulsor encerrado, 6 aletas curvas", "Turbina impulsor encerrado con estator sin bafles"],
                 "Valor de K": [0.32, 1.00, 6.30, 4.80, 1.65, 4.00, 1.70, 1.08, 1.12]
             }
             df_k = pd.DataFrame(datos_k)
             st.dataframe(df_k, hide_index=True)
 
         with col_ref2:
-            datos_awwa = {
-                "Tiempo de Retención (s)": ["20", "30", "40", "> 40"],
-                "Gradiente G (s⁻¹)": [1000, 900, 790, 700]
-            }
-            df_awwa = pd.DataFrame(datos_awwa)
-            st.table(df_awwa)
+            datos_awwa = {"Tiempo de Retención (s)": ["20", "30", "40", "> 40"], "Gradiente G (s⁻¹)": [1000, 900, 790, 700]}
+            st.table(pd.DataFrame(datos_awwa))
 
         st.markdown("---")
+        
+        # ==========================================================
+        # NUEVA SECCIÓN: SELECCIÓN DE PARÁMETROS t y G
+        # ==========================================================
+        st.markdown("### 🎯 Selección de Parámetros de Mezcla (t y G)")
+        
+        # Opción para elegir entre tabla AWWA o valores personalizados
+        modo_parametros = st.radio(
+            "Seleccione el método para definir t y G:",
+            ["Usar tabla AWWA (recomendado)", "Ingresar valores personalizados"],
+            horizontal=True
+        )
+        
+        if modo_parametros == "Usar tabla AWWA (recomendado)":
+            opcion_awwa = st.selectbox(
+                "Seleccione la combinación según AWWA:",
+                [
+                    "Opción 1: t = 20 s,  G = 1000 s⁻¹ | Mezcla rápida estándar",
+                    "Opción 2: t = 30 s,  G = 900 s⁻¹  | Mezcla moderada",
+                    "Opción 3: t = 40 s,  G = 790 s⁻¹  | Mezcla lenta",
+                    "Opción 4: t = 45 s,  G = 700 s⁻¹  | Mezcla muy lenta"
+                ],
+                index=0,
+                help="Según recomendaciones de AWWA (American Water Works Association)"
+            )
+            # Extraer el número de opción (1, 2, 3 o 4)
+            opcion_numero = int(opcion_awwa.split(":")[0].split(" ")[1])
+            t_personalizado = None
+            G_personalizado = None
+        else:
+            col_tg1, col_tg2 = st.columns(2)
+            with col_tg1:
+                t_personalizado = st.number_input(
+                    "Tiempo de retención (t) en segundos", 
+                    min_value=1.0, 
+                    max_value=120.0, 
+                    value=20.0, 
+                    step=1.0
+                )
+            with col_tg2:
+                G_personalizado = st.number_input(
+                    "Gradiente de velocidad (G) en s⁻¹", 
+                    min_value=100.0, 
+                    max_value=2000.0, 
+                    value=1000.0, 
+                    step=50.0
+                )
+            opcion_numero = 1  # valor por defecto (no se usará)
+        
+        st.markdown("---")
+        
+        # ==========================================================
+        # SECCIÓN EXISTENTE: INGRESO DE PARÁMETROS DEL PROYECTO
+        # ==========================================================
         st.markdown("### ⚙️ Ingreso de Parámetros del Proyecto")
         
         col_input1, col_input2 = st.columns(2)
         
         with col_input1:
-            caudal_L_s = st.number_input("Caudal de diseño (L/s)", min_value=0.1, value=500.0, step=10.0, key="caudal_directo")
+            st.markdown("**Caudal de diseño:**")
+            c_col1, c_col2 = st.columns([2, 1])
+            with c_col1:
+                caudal_input = st.number_input("Valor", min_value=0.0001, value=500.0, step=10.0, format="%.4f", label_visibility="collapsed")
+            with c_col2:
+                unidad_caudal = st.selectbox("Unidad", ["L/s", "m³/s", "ML/día"], label_visibility="collapsed")
+            
+            # Conversión a L/s interno
+            if unidad_caudal == "L/s": 
+                caudal_L_s_interno = caudal_input
+            elif unidad_caudal == "m³/s": 
+                caudal_L_s_interno = caudal_input * 1000.0
+            else: 
+                caudal_L_s_interno = (caudal_input * 1000000.0) / 86400.0
+            
             dosis_alumbre = st.number_input("Dosis óptima de alumbre (mg/L)", min_value=0.0, value=50.0, step=1.0)
-            
-            st.markdown("**Parámetro de Viscosidad Dinámica (μ):**")
-            modo_viscosidad = st.radio("Seleccione cómo desea ingresar la viscosidad:", ("Calcular a partir de Temperatura", "Ingreso Manual"))
-            
-            if modo_viscosidad == "Calcular a partir de Temperatura":
-                temp_agua = st.number_input("Temperatura media del agua (°C)", min_value=0.0, value=15.0, step=1.0)
-                viscosidad_mu = 0.001779 / (1 + 0.03368 * temp_agua + 0.000221 * (temp_agua ** 2))
-                st.info(f"Viscosidad calculada: **{viscosidad_mu:.6f} kg/m·s**")
-            else:
-                viscosidad_mu = st.number_input("Viscosidad dinámica (kg/m·s)", min_value=0.000001, value=0.001139, step=0.0001, format="%.6f")
+            eficiencia_motor = st.number_input("Eficiencia del motor eléctrico (%)", min_value=1.0, max_value=100.0, value=80.0, step=1.0)
 
         with col_input2:
-            tipo_turbina = st.selectbox("Seleccione el tipo de turbina a utilizar:", options=df_k["Tipo de Impulsor"].tolist())
+            tipo_turbina = st.selectbox("Seleccione el tipo de turbina:", options=df_k["Tipo de Impulsor"].tolist())
             k_seleccionado = df_k.loc[df_k["Tipo de Impulsor"] == tipo_turbina, "Valor de K"].values[0]
-            st.info(f"Constante **K** seleccionada: **{k_seleccionado}**")
             
-        st.markdown("---")
-        
-        if st.button("🚀 Calcular Dimensiones y Generar Gráfico", type="primary"):
-            procedimiento_texto, imagen_resultado = ejecutar_calculos_turbina(caudal_L_s, viscosidad_mu, dosis_alumbre, k_seleccionado)
-            st.success("¡Cálculos finalizados!")
-            col_res1, col_res2 = st.columns([1, 1.2]) 
-            with col_res1:
-                st.markdown(procedimiento_texto)
-            with col_res2:
-                st.markdown("### 🖼️ Plano Dimensional")
-                if imagen_resultado is not None:
-                    st.image(imagen_resultado, caption="Dimensiones aplicadas al tanque", use_column_width=True)
-                else:
-                    st.error("No se pudo cargar la imagen 'esquema_turbina.jpg'.")
+            st.markdown("**Parámetro de Viscosidad Dinámica (μ):**")
+            modo_visco = st.radio("Método:", ("Calcular por Temperatura", "Ingreso Manual"))
+            if modo_visco == "Calcular por Temperatura":
+                temp = st.number_input("Temperatura (°C)", value=15.0)
+                viscosidad_mu = 0.001779 / (1 + 0.03368 * temp + 0.000221 * (temp ** 2))
+            else:
+                viscosidad_mu = st.number_input("Viscosidad (kg/m·s)", value=0.001139, format="%.6f")
+
+        # ==========================================================
+        # BOTÓN DE CÁLCULO - AQUÍ ESTÁ LA LLAMADA A LA FUNCIÓN
+        # ==========================================================
+        if st.button("🚀 Calcular Dimensiones", type="primary"):
+            # Llamada a la función con los nuevos parámetros
+            texto, imagen = ejecutar_calculos_turbina(
+                caudal_L_s=caudal_L_s_interno,
+                viscosidad_mu=viscosidad_mu,
+                dosis_alumbre=dosis_alumbre,
+                k_seleccionado=k_seleccionado,
+                eficiencia_motor=eficiencia_motor,
+                opcion_awwa=opcion_numero if modo_parametros == "Usar tabla AWWA (recomendado)" else None,
+                t_personalizado=t_personalizado if modo_parametros != "Usar tabla AWWA (recomendado)" else None,
+                G_personalizado=G_personalizado if modo_parametros != "Usar tabla AWWA (recomendado)" else None
+            )
+            st.markdown(texto)
+            if imagen: 
+                st.image(imagen)
 
     # ==========================================================
     # PESTAÑA 2: NUEVA CALCULADORA INVERSA (EJEMPLO 3.11)
@@ -158,14 +223,38 @@ elif opcion == "2. Mezcla Rápida Mecánica":
 
 elif opcion == "3. Floculación":
     st.title("💧 3. Floculación")
-    st.markdown("Módulos para el diseño de unidades de floculación lenta.")
+    st.markdown("Módulos para el diseño de unidades de floculación.")
     
-    # Creamos pestañas por si agregas floculadores hidráulicos en el futuro
-    tab1, tab2 = st.tabs(["Turbina Vertical", "Próximos módulos..."])
+    # Creamos pestañas
+    tab1, tab2, tab3, tab4, tab5 = st.tabs([
+        "⚙️ Floculador Mecánico (Paletas)", 
+        "🔄 Floculador Turbina Vertical",
+        "🎯 Diseño Automático (Paletas)",  # ¡NUEVA!
+        "Ejercicio 1 (María Paula)",
+        "📚 En desarrollo"
+    ])
     
     with tab1:
-        # Aquí ejecutamos toda la magia que programamos en el otro archivo
-        floculador_turbina_vertical.mostrar_pagina()
+        # Floculador mecánico de paletas
+        floculador_mecanico_paletas.mostrar_pagina()
         
     with tab2:
-        st.info("Aquí podremos programar los Floculadores Hidráulicos o de Paletas Horizontales.")
+        # Floculador de turbina vertical (solo una vez)
+        floculador_turbina_vertical.mostrar_pagina()
+
+    with tab3:  # NUEVO - Diseño automático
+        floculador_diseno_automatico.mostrar_diseno_automatico()
+
+    with tab4:
+        ejercicio1_floculador.mostrar_ejercicio()
+
+        
+    with tab5:
+        st.info("🚧 Módulos en desarrollo:")
+        st.markdown("""
+        - Floculador hidráulico de flujo horizontal
+        - Floculador de pantallas (Alcolado)
+        - Floculador de flujo vertical
+        - Comparador de alternativas
+        """)
+        
