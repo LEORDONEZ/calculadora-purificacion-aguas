@@ -15,7 +15,7 @@ def calcular_floculador_dinamico(Q_val, Q_unit, n_secciones, gradientes, T_total
         Q_m3s = (Q_val * 1000.0) / 86400.0
     
     # --- 2. DETERMINACIÓN DE PROPIEDADES FÍSICAS ---
-    rho = 1000.0 # Densidad del agua
+    rho = 1000.0
     g = 9.81
     gamma = rho * g
     
@@ -28,18 +28,28 @@ def calcular_floculador_dinamico(Q_val, Q_unit, n_secciones, gradientes, T_total
         mu = visc_input
 
     st.markdown("### 1. Parámetros Generales y Propiedades del Fluido")
-    st.write(f"- **Caudal de diseño (Q):** {Q_val} {Q_unit} $\\rightarrow$ **{Q_m3s:.4f} m³/s**")
-    st.write(f"- **Tiempo total de floculación (T):** {T_total_min} min")
-    st.write(f"- **Viscosidad dinámica ($\mu$):** {mu:.6f} Pa·s")
+    st.write(f"- **Caudal de diseño (Q):** {Q_val} {Q_unit} → **{Q_m3s:.4f} m³/s**")
+    st.write(f"- **Tiempo total de floculación (T_total):** {T_total_min} min")
+    st.write(f"- **Tiempo por cámara (t_cámara):** {T_total_min/n_secciones:.1f} min = {(T_total_min*60)/n_secciones:.1f} s")
+    st.write(f"- **Viscosidad dinámica (μ):** {mu:.6f} Pa·s")
     st.write(f"- **Número de secciones:** {n_secciones}")
+    st.write(f"- **Gradientes ingresados:** {gradientes} s⁻¹")
+    
+    # Verificar consistencia de gradientes
+    if len(gradientes) != n_secciones:
+        st.error(f"❌ Error: Ingresaste {len(gradientes)} gradientes pero el número de secciones es {n_secciones}. Deben coincidir.")
+        return
     
     # --- 3. VOLUMEN Y DIMENSIONES GLOBALES ---
     st.markdown("### 2. Dimensionamiento Global del Tanque")
+    
+    # Calcular tiempo total de floculación REAL (suma de tiempos por cámara)
+    t_camara_s = (T_total_min * 60) / n_secciones  # Este es el tiempo POR CÁMARA
+    
     V_total = Q_m3s * (T_total_min * 60)
     
     W_total = V_total / (L_max * H_asumido)
     W_camara = W_total / n_secciones
-    t_camara_s = (T_total_min * 60) / n_secciones
     
     st.latex(r"V_{total} = Q \times T = " + f"{Q_m3s:.4f}" + r" \times (" + f"{T_total_min}" + r" \times 60) = " + f"{V_total:.2f}" + r" \text{ m}^3")
     st.latex(r"W_{total} = \frac{V_{total}}{L \times H} = \frac{" + f"{V_total:.2f}" + r"}{" + f"{L_max} \times {H_asumido}" + r"} = " + f"{W_total:.2f}" + r" \text{ m}")
@@ -47,14 +57,16 @@ def calcular_floculador_dinamico(Q_val, Q_unit, n_secciones, gradientes, T_total
     
     # --- 4. CÁLCULOS POR CÁMARA ---
     st.markdown("### 3. Diseño Hidráulico por Cámara (Secciones)")
+    st.markdown(f"**⏱️ Tiempo de retención por cámara:** {t_camara_s:.1f} segundos")
     
     h_total = 0.0 
+    resultados_por_camara = []
     
     for i in range(n_secciones):
         G = gradientes[i]
-        st.markdown(f"#### 🔹 Sección {i+1} (G = {G} s⁻¹, t = {t_camara_s:.1f} s)")
+        st.markdown(f"#### 🔹 Sección {i+1} (G = {G} s⁻¹)")
         
-        # A. Pérdida de energía requerida (h)
+        # A. Pérdida de energía requerida (h) - OK
         h_req = ( (G**2) * mu * t_camara_s ) / gamma
         h_total += h_req
         
@@ -62,10 +74,16 @@ def calcular_floculador_dinamico(Q_val, Q_unit, n_secciones, gradientes, T_total
         st.latex(r"h = \frac{G^2 \cdot \mu \cdot t}{\rho \cdot g} = \frac{(" + f"{G}^2" + r") \cdot (" + f"{mu:.6f}" + r") \cdot (" + f"{t_camara_s:.1f}" + r")}{1000 \cdot 9.81} = " + f"{h_req:.4f}" + r" \text{ m}")
         
         # B. Cálculo de N usando la fórmula de Romero Rojas
+        # 🔧 CORRECCIÓN IMPORTANTE: Aquí usamos t_camara_s correctamente
         term1 = (2 * mu * t_camara_s) / (rho * (1.44 + f_friccion))
         term2 = ((H_asumido * L_max * G) / Q_m3s)**2
         N_float = (term1 * term2)**(1/3)
         N_adoptado = int(math.ceil(N_float))
+        
+        # Asegurar que N sea al menos 1
+        if N_adoptado < 1:
+            N_adoptado = 1
+            st.warning(f"⚠️ N calculado es < 1, se adopta N = 1 (pantalla central)")
         
         st.write("**Cálculo del Número de Pantallas (N):**")
         st.latex(r"N = \left[ \frac{2 \cdot \mu \cdot t}{\rho (1.44 + f)} \cdot \left(\frac{H \cdot L \cdot G}{Q}\right)^2 \right]^{1/3}")
@@ -88,12 +106,47 @@ def calcular_floculador_dinamico(Q_val, Q_unit, n_secciones, gradientes, T_total
             st.success(f"✅ Velocidad ({v_flujo:.3f} m/s) dentro del rango óptimo recomendado [0.1 - 0.3 m/s].")
         else:
             st.error(f"❌ ALERTA: Velocidad ({v_flujo:.3f} m/s) fuera de la recomendación de diseño [0.1 - 0.3 m/s].")
-            
-    st.markdown("---")
-    st.markdown(f"### 4. Pérdida de Energía Acumulada Final")
-    st.info(f"⚡ **Pérdida de energía total disipada ($h_{{total}}$):** **{h_total:.3f} metros de columna de agua**")
+        
+        # Guardar resultados para resumen
+        resultados_por_camara.append({
+            'seccion': i+1,
+            'G': G,
+            'N': N_adoptado,
+            'v': v_flujo,
+            'h': h_req
+        })
     
-    # --- 5. IMAGEN DEL DIAGRAMA ---
+    # --- 5. RESUMEN Y VERIFICACIÓN DE G·t ---
+    st.markdown("---")
+    st.markdown("### 4. Verificación del Parámetro G·t")
+    
+    # Calcular G promedio ponderado por tiempo
+    G_avg = sum(gradientes) / n_secciones
+    Gt_total = G_avg * (T_total_min * 60)
+    
+    st.write(f"- **G promedio:** {G_avg:.1f} s⁻¹")
+    st.write(f"- **Tiempo total:** {T_total_min * 60:.0f} s")
+    st.write(f"- **G·t total:** {Gt_total:.0f}")
+    
+    if 20000 <= Gt_total <= 200000:
+        st.success(f"✅ G·t = {Gt_total:.0f} dentro del rango típico [20,000 - 200,000]")
+    else:
+        st.warning(f"⚠️ G·t = {Gt_total:.0f} fuera del rango recomendado")
+    
+    st.markdown("### 5. Pérdida de Energía Acumulada Final")
+    st.info(f"⚡ **Pérdida de energía total disipada (h_total):** **{h_total:.3f} metros de columna de agua**")
+    
+    # Mostrar tabla resumen
+    st.markdown("### 6. Resumen por Cámara")
+    st.table({
+        "Sección": [r['seccion'] for r in resultados_por_camara],
+        "G (s⁻¹)": [r['G'] for r in resultados_por_camara],
+        "N pantallas": [r['N'] for r in resultados_por_camara],
+        "v (m/s)": [f"{r['v']:.3f}" for r in resultados_por_camara],
+        "h (m)": [f"{r['h']:.4f}" for r in resultados_por_camara]
+    })
+    
+    # --- 7. IMAGEN DEL DIAGRAMA ---
     st.markdown("### Esquema del Floculador")
     try:
         st.image("figura4.13.jpg", caption="Figura 4.13 - Disposición en planta y perfil hidráulico de un Floculador Hidráulico Horizontal.", use_column_width=True)

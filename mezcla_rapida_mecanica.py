@@ -6,8 +6,8 @@ Incluye procedimiento completo paso a paso como en el PDF de referencia.
 
 import math
 import os
-from PIL import Image
 from typing import Tuple, Optional
+from PIL import Image
 
 # ==========================================================
 # CONSTANTES Y PARÁMETROS POR DEFECTO
@@ -148,18 +148,19 @@ def ejecutar_calculos_turbina(
     H_tanque = D_tanque  # altura en m
     
     # ==========================================================
-    # 4. DIMENSIONAMIENTO DE LA TURBINA (Proporciones de Richter)
+    # 4. DIMENSIONAMIENTO DE LA TURBINA (Proporciones de Richter CORREGIDAS)
     # ==========================================================
     
     d_impulsor = D_tanque / 3                    # diámetro del impulsor
     h_fondo = d_impulsor                         # altura sobre el fondo
-    ancho_aleta = d_impulsor / 5                 # ancho de la aleta
-    largo_aleta = d_impulsor / 4                 # largo de la aleta
-    s_disco = d_impulsor - (2 * largo_aleta)     # diámetro del disco central
+    ancho_aleta = d_impulsor / 5                 # ancho de la aleta (w)
+    largo_aleta = d_impulsor / 4                 # largo de la paleta (l)
+    s_disco = D_tanque / 4                       # diámetro del disco central (CORREGIDO: D/4)
     
     # Dimensionamiento de pantallas (bafles)
-    e_bafle = D_tanque / 10                      # ancho del bafle
+    e_bafle = D_tanque / 10                      # ancho del bafle (e)
     num_pantallas = 4                            # número estándar
+    espesor_bafle = e_bafle / 10 if e_bafle > 0 else 0.01  # espesor típico
     
     # ==========================================================
     # 5. CÁLCULO DE POTENCIA (Camp & Stein)
@@ -224,7 +225,7 @@ def ejecutar_calculos_turbina(
     
     procedimiento_md = f"""
 ### 📝 PROCEDIMIENTO DE CÁLCULO COMPLETO
-### (Según el método del PDF de referencia)
+### (Según el método del PDF de referencia - Versión corregida)
 
 ---
 
@@ -234,7 +235,6 @@ def ejecutar_calculos_turbina(
 |-----------|-------|--------|
 | Caudal (Q) | {caudal_L_s:.2f} | L/s |
 | Caudal (Q) | {caudal_m3_s:.4f} | m³/s |
-| Temperatura del agua | {15 if 'temp' not in dir() else 'calculada'} | °C |
 | Viscosidad (μ) | {viscosidad_mu:.6f} | Pa·s (kg/m·s) |
 | Dosis de alumbre (C) | {dosis_alumbre:.1f} | mg/L |
 | Tipo de turbina | Constante K = {k_seleccionado:.2f} | - |
@@ -287,24 +287,26 @@ D = (4 × {volumen_V:.4f} / π)^{1/3}
 
 #### 🔧 **PASO 3: DIMENSIONAMIENTO DEL IMPULSOR (Proporciones de Richter)**
 
-**3.1 Diámetro del impulsor (d):**  
-d = D / 3 = {D_tanque:.3f} / 3 = **{d_impulsor:.3f} m**
+| Componente | Fórmula | Sustitución | Resultado |
+|------------|---------|-------------|------------|
+| **Diámetro del impulsor (d)** | d = D/3 | {D_tanque:.3f} / 3 | **{d_impulsor:.3f} m** |
+| **Altura sobre el fondo (h)** | h = d | = {d_impulsor:.3f} | **{h_fondo:.3f} m** |
+| **Ancho de la aleta (w)** | w = d/5 | {d_impulsor:.3f} / 5 | **{ancho_aleta:.3f} m** |
+| **Longitud de la paleta (l)** | l = d/4 | {d_impulsor:.3f} / 4 | **{largo_aleta:.3f} m** |
+| **Diámetro del disco central (s)** | s = D/4 | {D_tanque:.3f} / 4 | **{s_disco:.3f} m** |
 
-**3.2 Altura sobre el fondo (h):**  
-h = d = **{h_fondo:.3f} m**
+---
 
-**3.3 Ancho de la aleta (w):**  
-w = d / 5 = {d_impulsor:.3f} / 5 = **{ancho_aleta:.3f} m**
+#### 🧱 **PASO 3b: DIMENSIONAMIENTO DE PANTALLAS (BAFLES)**
 
-**3.4 Longitud de la aleta (l):**  
-l = d / 4 = {d_impulsor:.3f} / 4 = **{largo_aleta:.3f} m**
+**Según Richter:** 4 pantallas verticales desde el fondo hasta la superficie.
 
-**3.5 Diámetro del disco central (s):**  
-s = d - (2 × l) = {d_impulsor:.3f} - (2 × {largo_aleta:.3f}) = **{s_disco:.3f} m**
-
-**3.6 Pantallas (bafles):**  
-- Número de pantallas = **{num_pantallas}** unidades
-- Ancho de cada pantalla (e) = D / 10 = {D_tanque:.3f} / 10 = **{e_bafle:.3f} m**
+| Parámetro | Fórmula | Sustitución | Resultado |
+|-----------|---------|-------------|------------|
+| Número de pantallas | 4 | - | **{num_pantallas} unidades** |
+| Ancho de cada pantalla (e) | e = D/10 | {D_tanque:.3f} / 10 | **{e_bafle:.3f} m** |
+| Espesor típico | e/10 | {e_bafle:.3f} / 10 | **{espesor_bafle:.4f} m** |
+| Ubicación | Vertical, desde fondo hasta H | - | **{H_tanque:.3f} m de altura** |
 
 ---
 
@@ -381,9 +383,15 @@ Re = **{Re:.0f}**
 | Volumen (V) | {volumen_V:.4f} | m³ |
 | | | |
 | **Dimensiones del impulsor** | | |
-| Diámetro (d) | {d_impulsor:.3f} | m |
+| Diámetro del impulsor (d) | {d_impulsor:.3f} | m |
 | Altura sobre fondo (h) | {h_fondo:.3f} | m |
 | Ancho de aleta (w) | {ancho_aleta:.3f} | m |
+| Largo de paleta (l) | {largo_aleta:.3f} | m |
+| Diámetro del disco central (s) | {s_disco:.3f} | m |
+| | | |
+| **Dimensiones de pantallas** | | |
+| Número de pantallas | {num_pantallas} | - |
+| Ancho de pantalla (e) | {e_bafle:.3f} | m |
 | | | |
 | **Parámetros de operación** | | |
 | Gradiente (G) | {gradiente_G} | s⁻¹ |
@@ -401,6 +409,8 @@ Re = **{Re:.0f}**
 ---
 
 *📌 **Nota:** Los cálculos siguen el procedimiento estándar basado en las ecuaciones de Camp & Stein (potencia) y Rushton (número de potencia), así como las proporciones geométricas de Richter para mezcladores rápidos de turbina.*
+
+*✅ **Correcciones aplicadas:** El diámetro del disco central ahora es D/4 (no d-2l), y se ha agregado explícitamente el dimensionamiento completo de las pantallas (4 pantallas de ancho D/10).*
 """
     
     # ==========================================================
